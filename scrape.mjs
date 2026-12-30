@@ -21,16 +21,29 @@ async function main() {
   });
 
   try {
-    const response = await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const response = await page.goto(URL, { waitUntil: 'networkidle', timeout: 60000 });
     console.log(`[DEBUG] HTTP Status: ${response?.status()}`);
-    console.log(`[DEBUG] Final URL: ${page.url()}`);
 
-    await page.waitForFunction(
-      () => typeof window.DisconSchedule !== 'undefined' && window.DisconSchedule.fact,
-      { timeout: 45000 }
-    );
+    // 1. Пробуємо забрати зі змінної window.DisconSchedule.fact
+    let fact = await page
+      .evaluate(() => (window.DisconSchedule && window.DisconSchedule.fact) || null)
+      .catch(() => null);
 
-    const fact = await page.evaluate(() => window.DisconSchedule.fact);
+    // 2. Якщо порожньо — вирізаємо рядок DisconSchedule.fact = {...} без вимоги ";" в кінці
+    if (!fact) {
+      const html = await page.content();
+      const match = html.match(/DisconSchedule\.fact\s*=\s*(\{[^\r\n<]+?\})\s*(?:;|[\r\n<])/);
+      if (match && match[1]) {
+        fact = JSON.parse(match[1]);
+      }
+    }
+
+    if (!fact) {
+      const html = await page.content();
+      fs.writeFileSync('debug-page.html', html, 'utf8');
+      throw new Error('DisconSchedule.fact не знайдено. Збережено debug-page.html');
+    }
+
     const payload = {
       fetchedAt: new Date().toISOString(),
       fact,
@@ -38,16 +51,12 @@ async function main() {
 
     fs.writeFileSync(OUT_FILE, JSON.stringify(payload, null, 2), 'utf8');
     console.log(`[OK] Збережено ${OUT_FILE}, update: ${fact.update || '—'}`);
-  } catch (err) {
-    const html = await page.content().catch(() => '');
-    console.error(`[DEBUG] HTML (first 500 chars):\n${html.slice(0, 500)}`);
-    throw err;
   } finally {
     await browser.close();
   }
 }
 
 main().catch((err) => {
-  console.error('[ERROR]', err);
+  console.error('[ERROR]', err.message);
   process.exit(1);
 });
