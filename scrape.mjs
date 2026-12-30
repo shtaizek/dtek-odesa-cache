@@ -16,13 +16,14 @@ async function main() {
   });
   const page = await context.newPage();
 
-  // Прибираємо прапор webdriver, який ловить Incapsula
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
   });
 
   try {
-    await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    const response = await page.goto(URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    console.log(`[DEBUG] HTTP Status: ${response?.status()}`);
+    console.log(`[DEBUG] Final URL: ${page.url()}`);
 
     await page.waitForFunction(
       () => typeof window.DisconSchedule !== 'undefined' && window.DisconSchedule.fact,
@@ -38,13 +39,8 @@ async function main() {
     fs.writeFileSync(OUT_FILE, JSON.stringify(payload, null, 2), 'utf8');
     console.log(`[OK] Збережено ${OUT_FILE}, update: ${fact.update || '—'}`);
   } catch (err) {
-    // Діагностика: виводимо, що саме побачив браузер замість графіка
-    const title = await page.title().catch(() => 'не вдалося отримати');
-    const bodyText = await page
-      .evaluate(() => document.body?.innerText?.slice(0, 600) || '')
-      .catch(() => '');
-    console.error(`[DEBUG] Title: ${title}`);
-    console.error(`[DEBUG] Body: ${bodyText}`);
+    const html = await page.content().catch(() => '');
+    console.error(`[DEBUG] HTML (first 500 chars):\n${html.slice(0, 500)}`);
     throw err;
   } finally {
     await browser.close();
