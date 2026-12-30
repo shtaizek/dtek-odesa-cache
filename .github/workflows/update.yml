@@ -1,0 +1,42 @@
+name: Update DTEK Odesa fact
+
+on:
+  schedule:
+    - cron: '*/10 * * * *' # кожні 10 хвилин (для публічного репо безлімітно)
+  workflow_dispatch: # можливість запустити вручну з вкладки Actions
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright & Chromium
+        run: |
+          npm init -y
+          npm install playwright
+          npx playwright install chromium
+
+      - name: Run scraper
+        run: node scrape.mjs
+
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dtek-fact.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: update dtek-fact.json"
+            git push
+          fi
